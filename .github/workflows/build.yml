@@ -1,0 +1,22 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  order-fulfilment:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: order-fulfilment
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      # Camunda Process Test starts the engine in a Testcontainers container; Docker is available on the runner.
+      - run: mvn -B verify

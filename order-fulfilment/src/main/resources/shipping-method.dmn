@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/"
+             xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/"
+             xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/"
+             xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+             id="shipping-method-definitions" name="Shipping method"
+             namespace="http://kanthak.dev/examples"
+             exporter="Camunda Modeler" exporterVersion="5.40.0"
+             modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.10.0">
+  <decision id="shipping-method" name="Shipping method">
+    <decisionTable id="shipping-method-table" hitPolicy="FIRST">
+      <input id="input-country" label="Country">
+        <inputExpression id="input-country-expression" typeRef="string">
+          <text>country</text>
+        </inputExpression>
+      </input>
+      <input id="input-total" label="Order total">
+        <inputExpression id="input-total-expression" typeRef="number">
+          <text>total</text>
+        </inputExpression>
+      </input>
+      <output id="output-method" label="Shipping method" name="method" typeRef="string" />
+      <rule id="rule-free-courier">
+        <description>Domestic orders from 200 ship free by courier</description>
+        <inputEntry id="rule-free-courier-country"><text>"PL"</text></inputEntry>
+        <inputEntry id="rule-free-courier-total"><text>&gt;= 200</text></inputEntry>
+        <outputEntry id="rule-free-courier-method"><text>"courier-free"</text></outputEntry>
+      </rule>
+      <rule id="rule-courier">
+        <description>Other domestic orders ship by paid courier</description>
+        <inputEntry id="rule-courier-country"><text>"PL"</text></inputEntry>
+        <inputEntry id="rule-courier-total"><text>-</text></inputEntry>
+        <outputEntry id="rule-courier-method"><text>"courier"</text></outputEntry>
+      </rule>
+      <rule id="rule-international">
+        <description>Everything else ships internationally</description>
+        <inputEntry id="rule-international-country"><text>-</text></inputEntry>
+        <inputEntry id="rule-international-total"><text>-</text></inputEntry>
+        <outputEntry id="rule-international-method"><text>"international"</text></outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="shipping-method-diagram">
+      <dmndi:DMNShape id="shipping-method_di" dmnElementRef="shipping-method">
+        <dc:Bounds height="80" width="180" x="160" y="100" />
+      </dmndi:DMNShape>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>
