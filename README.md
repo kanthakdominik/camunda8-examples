@@ -15,6 +15,7 @@ All examples target **Camunda 8.10** with the Camunda Spring Boot starter on **S
 | [loan-approval](loan-approval/) | Camunda user tasks: candidate groups, a priority from a FEEL expression, a completing task listener that denies an incomplete decision, a non-interrupting reminder timer, and tests that act as the person through the API |
 | [invoice-batch](invoice-batch/) | A parallel multi-instance service task with local input elements and an output collection, job failures with retries and a growing backoff, and an incident on one instance that the test resolves through the API |
 | [support-ticket-connectors](support-ticket-connectors/) | A process built only from out-of-the-box connectors: an inbound webhook that starts it, two REST calls with result expressions, an error expression that turns a 404 into a BPMN error, connector secrets, and tests that run the real connector runtime against WireMock |
+| [refund-agent](refund-agent/) | An agent loop in an ad-hoc sub-process: a job worker as the agent that activates tools through the job result and ends the loop with the completion condition, a user task as one of the tools, a pluggable planner in place of a language model, and an `agentLog` that explains every step |
 
 ## Running the tests
 
