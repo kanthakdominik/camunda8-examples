@@ -11,6 +11,8 @@ All examples target **Camunda 8.10** with the Camunda Spring Boot starter on **S
 | Example | What it shows |
 | --- | --- |
 | [order-fulfilment](order-fulfilment/) | Job workers with `@JobWorker`, an idempotent payment worker, a BPMN error for a business outcome, a DMN decision called from a business rule task, message correlation, a timer boundary event with a user task, and tests with Camunda Process Test for every path |
+| [travel-booking-saga](travel-booking-saga/) | A saga with BPMN compensation: compensation boundary events and handlers, two business errors that start the undo, compensation throw events with `activityRef` to undo in a fixed order, idempotent bookings and cancellations |
+| [loan-approval](loan-approval/) | Camunda user tasks: candidate groups, a priority from a FEEL expression, a completing task listener that denies an incomplete decision, a non-interrupting reminder timer, and tests that act as the person through the API |
 
 ## Running the tests
 
@@ -18,7 +20,7 @@ The tests use [Camunda Process Test](https://docs.camunda.io/docs/apis-tools/tes
 which starts a Camunda engine in a Testcontainers container. With Docker running:
 
 ```shell
-cd order-fulfilment
+cd order-fulfilment   # or any other example
 mvn verify
 ```
 

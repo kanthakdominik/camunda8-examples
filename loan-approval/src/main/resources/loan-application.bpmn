@@ -1,0 +1,153 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  id="loan-application-definitions"
+                  targetNamespace="http://kanthak.dev/examples"
+                  exporter="Camunda Modeler" exporterVersion="5.40.0"
+                  modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.10.0">
+  <bpmn:process id="loan-application" name="Loan application" isExecutable="true">
+    <bpmn:startEvent id="application-received" name="Application received">
+      <bpmn:outgoing>flow-1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:serviceTask id="score-applicant" name="Score applicant">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="score-applicant" retries="3" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow-1</bpmn:incoming>
+      <bpmn:outgoing>flow-2</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:exclusiveGateway id="review-needed" name="Score high enough?">
+      <bpmn:incoming>flow-2</bpmn:incoming>
+      <bpmn:outgoing>flow-auto</bpmn:outgoing>
+      <bpmn:outgoing>flow-review</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- A Camunda user task: the engine keeps its state, candidates and priority. The completing
+         listener runs before the task is completed and may deny the completion. -->
+    <bpmn:userTask id="review-application" name="Review application">
+      <bpmn:extensionElements>
+        <zeebe:userTask />
+        <zeebe:assignmentDefinition candidateGroups="credit-officers" />
+        <zeebe:priorityDefinition priority="=if amount &gt; 100000 then 80 else 50" />
+        <zeebe:taskListeners>
+          <zeebe:taskListener eventType="completing" type="check-review-decision" retries="3" />
+        </zeebe:taskListeners>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow-review</bpmn:incoming>
+      <bpmn:outgoing>flow-3</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <bpmn:boundaryEvent id="review-waiting" name="1 day" cancelActivity="false" attachedToRef="review-application">
+      <bpmn:outgoing>flow-4</bpmn:outgoing>
+      <bpmn:timerEventDefinition id="timer-review-waiting">
+        <bpmn:timeDuration xsi:type="bpmn:tFormalExpression">P1D</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+
+    <bpmn:serviceTask id="remind-officers" name="Remind credit officers">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="remind-officers" retries="3" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow-4</bpmn:incoming>
+      <bpmn:outgoing>flow-5</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="reminder-sent" name="Reminder sent">
+      <bpmn:incoming>flow-5</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:exclusiveGateway id="decision" name="Approved?">
+      <bpmn:incoming>flow-3</bpmn:incoming>
+      <bpmn:outgoing>flow-approved</bpmn:outgoing>
+      <bpmn:outgoing>flow-rejected</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:exclusiveGateway id="approval-merge">
+      <bpmn:incoming>flow-auto</bpmn:incoming>
+      <bpmn:incoming>flow-approved</bpmn:incoming>
+      <bpmn:outgoing>flow-6</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <bpmn:serviceTask id="send-offer" name="Send loan offer">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="send-offer" retries="3" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow-6</bpmn:incoming>
+      <bpmn:outgoing>flow-7</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="loan-offered" name="Loan offered">
+      <bpmn:incoming>flow-7</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:serviceTask id="send-rejection" name="Send rejection">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="send-rejection" retries="3" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow-rejected</bpmn:incoming>
+      <bpmn:outgoing>flow-8</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="loan-rejected" name="Loan rejected">
+      <bpmn:incoming>flow-8</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="flow-1" sourceRef="application-received" targetRef="score-applicant" />
+    <bpmn:sequenceFlow id="flow-2" sourceRef="score-applicant" targetRef="review-needed" />
+    <bpmn:sequenceFlow id="flow-auto" name="700 or more" sourceRef="review-needed" targetRef="approval-merge">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=creditScore &gt;= 700</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow-review" name="below 700" sourceRef="review-needed" targetRef="review-application">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=creditScore &lt; 700</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow-3" sourceRef="review-application" targetRef="decision" />
+    <bpmn:sequenceFlow id="flow-4" sourceRef="review-waiting" targetRef="remind-officers" />
+    <bpmn:sequenceFlow id="flow-5" sourceRef="remind-officers" targetRef="reminder-sent" />
+    <bpmn:sequenceFlow id="flow-approved" name="yes" sourceRef="decision" targetRef="approval-merge">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=approved = true</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow-rejected" name="no" sourceRef="decision" targetRef="send-rejection">
+      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=approved = false</bpmn:conditionExpression>
+    </bpmn:sequenceFlow>
+    <bpmn:sequenceFlow id="flow-6" sourceRef="approval-merge" targetRef="send-offer" />
+    <bpmn:sequenceFlow id="flow-7" sourceRef="send-offer" targetRef="loan-offered" />
+    <bpmn:sequenceFlow id="flow-8" sourceRef="send-rejection" targetRef="loan-rejected" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="diagram">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="loan-application">
+      <bpmndi:BPMNShape id="application-received_di" bpmnElement="application-received"><dc:Bounds x="152" y="222" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="129" y="265" width="82" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="score-applicant_di" bpmnElement="score-applicant"><dc:Bounds x="240" y="200" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="review-needed_di" bpmnElement="review-needed" isMarkerVisible="true"><dc:Bounds x="395" y="215" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="370" y="272" width="100" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="review-application_di" bpmnElement="review-application"><dc:Bounds x="510" y="200" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="review-waiting_di" bpmnElement="review-waiting"><dc:Bounds x="542" y="262" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="582" y="300" width="28" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="remind-officers_di" bpmnElement="remind-officers"><dc:Bounds x="510" y="350" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="reminder-sent_di" bpmnElement="reminder-sent"><dc:Bounds x="672" y="372" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="655" y="415" width="70" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="decision_di" bpmnElement="decision" isMarkerVisible="true"><dc:Bounds x="665" y="215" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="664" y="272" width="54" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="approval-merge_di" bpmnElement="approval-merge" isMarkerVisible="true"><dc:Bounds x="775" y="95" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="send-offer_di" bpmnElement="send-offer"><dc:Bounds x="880" y="80" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="loan-offered_di" bpmnElement="loan-offered"><dc:Bounds x="1042" y="102" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1028" y="145" width="64" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="send-rejection_di" bpmnElement="send-rejection"><dc:Bounds x="880" y="200" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="loan-rejected_di" bpmnElement="loan-rejected"><dc:Bounds x="1042" y="222" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1026" y="265" width="69" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow-1_di" bpmnElement="flow-1"><di:waypoint x="188" y="240" /><di:waypoint x="240" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-2_di" bpmnElement="flow-2"><di:waypoint x="340" y="240" /><di:waypoint x="395" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-auto_di" bpmnElement="flow-auto"><di:waypoint x="420" y="215" /><di:waypoint x="420" y="120" /><di:waypoint x="775" y="120" /><bpmndi:BPMNLabel><dc:Bounds x="428" y="102" width="60" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-review_di" bpmnElement="flow-review"><di:waypoint x="445" y="240" /><di:waypoint x="510" y="240" /><bpmndi:BPMNLabel><dc:Bounds x="450" y="222" width="52" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-3_di" bpmnElement="flow-3"><di:waypoint x="610" y="240" /><di:waypoint x="665" y="240" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-4_di" bpmnElement="flow-4"><di:waypoint x="560" y="298" /><di:waypoint x="560" y="350" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-5_di" bpmnElement="flow-5"><di:waypoint x="610" y="390" /><di:waypoint x="672" y="390" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-approved_di" bpmnElement="flow-approved"><di:waypoint x="690" y="215" /><di:waypoint x="690" y="170" /><di:waypoint x="800" y="170" /><di:waypoint x="800" y="145" /><bpmndi:BPMNLabel><dc:Bounds x="700" y="152" width="18" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-rejected_di" bpmnElement="flow-rejected"><di:waypoint x="715" y="240" /><di:waypoint x="880" y="240" /><bpmndi:BPMNLabel><dc:Bounds x="740" y="222" width="14" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-6_di" bpmnElement="flow-6"><di:waypoint x="825" y="120" /><di:waypoint x="880" y="120" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-7_di" bpmnElement="flow-7"><di:waypoint x="980" y="120" /><di:waypoint x="1042" y="120" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-8_di" bpmnElement="flow-8"><di:waypoint x="980" y="240" /><di:waypoint x="1042" y="240" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

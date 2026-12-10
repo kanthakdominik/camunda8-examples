@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  id="travel-booking-definitions"
+                  targetNamespace="http://kanthak.dev/examples"
+                  exporter="Camunda Modeler" exporterVersion="5.40.0"
+                  modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.10.0">
+  <bpmn:error id="error-no-seats" name="No seats" errorCode="NO_SEATS" />
+  <bpmn:error id="error-payment-failed" name="Payment failed" errorCode="PAYMENT_FAILED" />
+
+  <bpmn:process id="travel-booking" name="Travel booking" isExecutable="true">
+    <bpmn:startEvent id="trip-requested" name="Trip requested">
+      <bpmn:outgoing>flow-1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <bpmn:serviceTask id="book-hotel" name="Book hotel">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="book-hotel" retries="3" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow-1</bpmn:incoming>
+      <bpmn:outgoing>flow-2</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="book-flight" name="Book flight">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="book-flight" retries="3" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow-2</bpmn:incoming>
+      <bpmn:outgoing>flow-3</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="charge-card" name="Charge card">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="charge-card" retries="3" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow-3</bpmn:incoming>
+      <bpmn:outgoing>flow-4</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="trip-booked" name="Trip booked">
+      <bpmn:incoming>flow-4</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- Compensation: each booking knows how to undo itself. -->
+    <bpmn:boundaryEvent id="hotel-compensation" attachedToRef="book-hotel">
+      <bpmn:compensateEventDefinition id="event-definition-1" />
+    </bpmn:boundaryEvent>
+    <bpmn:serviceTask id="cancel-hotel" name="Cancel hotel" isForCompensation="true">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="cancel-hotel" retries="5" />
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+
+    <bpmn:boundaryEvent id="flight-compensation" attachedToRef="book-flight">
+      <bpmn:compensateEventDefinition id="event-definition-2" />
+    </bpmn:boundaryEvent>
+    <bpmn:serviceTask id="cancel-flight" name="Cancel flight" isForCompensation="true">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="cancel-flight" retries="5" />
+      </bpmn:extensionElements>
+    </bpmn:serviceTask>
+
+    <!-- Business errors that end the saga. -->
+    <bpmn:boundaryEvent id="no-seats" name="No seats" attachedToRef="book-flight">
+      <bpmn:extensionElements>
+        <!-- Variables of a BPMN error are local to the catch event; this mapping keeps the reason. -->
+        <zeebe:ioMapping>
+          <zeebe:output source="=failureReason" target="failureReason" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:outgoing>flow-5</bpmn:outgoing>
+      <bpmn:errorEventDefinition id="event-definition-3" errorRef="error-no-seats" />
+    </bpmn:boundaryEvent>
+    <bpmn:boundaryEvent id="payment-failed" name="Payment failed" attachedToRef="charge-card">
+      <bpmn:extensionElements>
+        <!-- Variables of a BPMN error are local to the catch event; this mapping keeps the reason. -->
+        <zeebe:ioMapping>
+          <zeebe:output source="=failureReason" target="failureReason" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:outgoing>flow-6</bpmn:outgoing>
+      <bpmn:errorEventDefinition id="event-definition-4" errorRef="error-payment-failed" />
+    </bpmn:boundaryEvent>
+
+    <bpmn:exclusiveGateway id="booking-failed" name="Booking failed">
+      <bpmn:incoming>flow-5</bpmn:incoming>
+      <bpmn:incoming>flow-6</bpmn:incoming>
+      <bpmn:outgoing>flow-7</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+
+    <!-- Undo in a fixed order: the flight first, then the hotel. Each throw event waits until its
+         handler has finished. A booking that never completed has nothing to undo, so its event
+         simply passes. -->
+    <bpmn:intermediateThrowEvent id="undo-flight" name="Undo flight">
+      <bpmn:incoming>flow-7</bpmn:incoming>
+      <bpmn:outgoing>flow-8</bpmn:outgoing>
+      <bpmn:compensateEventDefinition id="event-definition-5" activityRef="book-flight" />
+    </bpmn:intermediateThrowEvent>
+    <bpmn:intermediateThrowEvent id="undo-hotel" name="Undo hotel">
+      <bpmn:incoming>flow-8</bpmn:incoming>
+      <bpmn:outgoing>flow-9</bpmn:outgoing>
+      <bpmn:compensateEventDefinition id="event-definition-6" activityRef="book-hotel" />
+    </bpmn:intermediateThrowEvent>
+
+    <bpmn:serviceTask id="notify-traveller" name="Inform traveller">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="notify-traveller" retries="3" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow-9</bpmn:incoming>
+      <bpmn:outgoing>flow-10</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="trip-not-booked" name="Trip not booked">
+      <bpmn:incoming>flow-10</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="flow-1" sourceRef="trip-requested" targetRef="book-hotel" />
+    <bpmn:sequenceFlow id="flow-2" sourceRef="book-hotel" targetRef="book-flight" />
+    <bpmn:sequenceFlow id="flow-3" sourceRef="book-flight" targetRef="charge-card" />
+    <bpmn:sequenceFlow id="flow-4" sourceRef="charge-card" targetRef="trip-booked" />
+    <bpmn:sequenceFlow id="flow-5" sourceRef="no-seats" targetRef="booking-failed" />
+    <bpmn:sequenceFlow id="flow-6" sourceRef="payment-failed" targetRef="booking-failed" />
+    <bpmn:sequenceFlow id="flow-7" sourceRef="booking-failed" targetRef="undo-flight" />
+    <bpmn:sequenceFlow id="flow-8" sourceRef="undo-flight" targetRef="undo-hotel" />
+    <bpmn:sequenceFlow id="flow-9" sourceRef="undo-hotel" targetRef="notify-traveller" />
+    <bpmn:sequenceFlow id="flow-10" sourceRef="notify-traveller" targetRef="trip-not-booked" />
+
+    <bpmn:association id="association-hotel" associationDirection="One" sourceRef="hotel-compensation" targetRef="cancel-hotel" />
+    <bpmn:association id="association-flight" associationDirection="One" sourceRef="flight-compensation" targetRef="cancel-flight" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="diagram">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="travel-booking">
+      <bpmndi:BPMNShape id="trip-requested_di" bpmnElement="trip-requested"><dc:Bounds x="152" y="202" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="134" y="245" width="73" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="book-hotel_di" bpmnElement="book-hotel"><dc:Bounds x="240" y="180" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="book-flight_di" bpmnElement="book-flight"><dc:Bounds x="400" y="180" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="charge-card_di" bpmnElement="charge-card"><dc:Bounds x="560" y="180" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="trip-booked_di" bpmnElement="trip-booked"><dc:Bounds x="722" y="202" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="710" y="245" width="60" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="cancel-hotel_di" bpmnElement="cancel-hotel"><dc:Bounds x="240" y="40" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="cancel-flight_di" bpmnElement="cancel-flight"><dc:Bounds x="400" y="40" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="hotel-compensation_di" bpmnElement="hotel-compensation"><dc:Bounds x="272" y="162" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="flight-compensation_di" bpmnElement="flight-compensation"><dc:Bounds x="432" y="162" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="no-seats_di" bpmnElement="no-seats"><dc:Bounds x="432" y="242" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="370" y="280" width="46" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="payment-failed_di" bpmnElement="payment-failed"><dc:Bounds x="592" y="242" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="632" y="280" width="76" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="booking-failed_di" bpmnElement="booking-failed" isMarkerVisible="true"><dc:Bounds x="585" y="355" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="undo-flight_di" bpmnElement="undo-flight"><dc:Bounds x="682" y="362" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="671" y="405" width="58" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="undo-hotel_di" bpmnElement="undo-hotel"><dc:Bounds x="772" y="362" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="762" y="405" width="56" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="notify-traveller_di" bpmnElement="notify-traveller"><dc:Bounds x="860" y="340" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="trip-not-booked_di" bpmnElement="trip-not-booked"><dc:Bounds x="1012" y="362" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="991" y="405" width="79" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="association-hotel_di" bpmnElement="association-hotel"><di:waypoint x="290" y="162" /><di:waypoint x="290" y="120" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="association-flight_di" bpmnElement="association-flight"><di:waypoint x="450" y="162" /><di:waypoint x="450" y="120" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-1_di" bpmnElement="flow-1"><di:waypoint x="188" y="220" /><di:waypoint x="240" y="220" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-2_di" bpmnElement="flow-2"><di:waypoint x="340" y="220" /><di:waypoint x="400" y="220" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-3_di" bpmnElement="flow-3"><di:waypoint x="500" y="220" /><di:waypoint x="560" y="220" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-4_di" bpmnElement="flow-4"><di:waypoint x="660" y="220" /><di:waypoint x="722" y="220" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-5_di" bpmnElement="flow-5"><di:waypoint x="450" y="278" /><di:waypoint x="450" y="380" /><di:waypoint x="585" y="380" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-6_di" bpmnElement="flow-6"><di:waypoint x="610" y="278" /><di:waypoint x="610" y="355" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-7_di" bpmnElement="flow-7"><di:waypoint x="635" y="380" /><di:waypoint x="682" y="380" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-8_di" bpmnElement="flow-8"><di:waypoint x="718" y="380" /><di:waypoint x="772" y="380" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-9_di" bpmnElement="flow-9"><di:waypoint x="808" y="380" /><di:waypoint x="860" y="380" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-10_di" bpmnElement="flow-10"><di:waypoint x="960" y="380" /><di:waypoint x="1012" y="380" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

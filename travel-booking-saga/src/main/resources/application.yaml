@@ -1,0 +1,11 @@
+# Connection to a local Camunda 8.10 (c8run or Docker Compose, no authentication).
+# For SaaS or a secured cluster, see the README.
+camunda:
+  client:
+    mode: self-managed
+    rest-address: http://localhost:8080
+    grpc-address: http://localhost:26500
+
+spring:
+  application:
+    name: travel-booking-saga
