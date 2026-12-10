@@ -14,6 +14,7 @@ All examples target **Camunda 8.10** with the Camunda Spring Boot starter on **S
 | [travel-booking-saga](travel-booking-saga/) | A saga with BPMN compensation: compensation boundary events and handlers, two business errors that start the undo, compensation throw events with `activityRef` to undo in a fixed order, idempotent bookings and cancellations |
 | [loan-approval](loan-approval/) | Camunda user tasks: candidate groups, a priority from a FEEL expression, a completing task listener that denies an incomplete decision, a non-interrupting reminder timer, and tests that act as the person through the API |
 | [invoice-batch](invoice-batch/) | A parallel multi-instance service task with local input elements and an output collection, job failures with retries and a growing backoff, and an incident on one instance that the test resolves through the API |
+| [support-ticket-connectors](support-ticket-connectors/) | A process built only from out-of-the-box connectors: an inbound webhook that starts it, two REST calls with result expressions, an error expression that turns a 404 into a BPMN error, connector secrets, and tests that run the real connector runtime against WireMock |
 
 ## Running the tests
 

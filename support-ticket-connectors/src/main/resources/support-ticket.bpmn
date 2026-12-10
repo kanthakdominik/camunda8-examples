@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  id="support-ticket-definitions"
+                  targetNamespace="http://kanthak.dev/examples"
+                  exporter="Camunda Modeler" exporterVersion="5.40.0"
+                  modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.10.0">
+  <bpmn:error id="error-customer-unknown" name="Customer unknown" errorCode="CUSTOMER_UNKNOWN" />
+
+  <bpmn:process id="support-ticket" name="Support ticket" isExecutable="true">
+    <!-- Inbound webhook connector: the connector runtime opens POST /inbound/support-ticket and
+         starts an instance for each request, with the body mapped to process variables. -->
+    <bpmn:startEvent id="ticket-received" name="Ticket received by webhook">
+      <bpmn:extensionElements>
+        <zeebe:properties>
+          <zeebe:property name="inbound.type" value="io.camunda:webhook:1" />
+          <zeebe:property name="inbound.method" value="post" />
+          <zeebe:property name="inbound.context" value="support-ticket" />
+          <zeebe:property name="inbound.shouldValidateHmac" value="disabled" />
+          <zeebe:property name="inbound.auth.type" value="NONE" />
+          <zeebe:property name="resultExpression" value="={customerId: request.body.customerId, subject: request.body.subject}" />
+        </zeebe:properties>
+      </bpmn:extensionElements>
+      <bpmn:outgoing>flow-1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <!-- Outbound REST connector. A 404 from the CRM is a business outcome, so the error
+         expression turns it into a BPMN error; any other failure becomes an incident. -->
+    <bpmn:serviceTask id="look-up-customer" name="Look up customer">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="io.camunda:http-json:1" retries="3" />
+        <zeebe:ioMapping>
+          <zeebe:input source="noAuth" target="authentication.type" />
+          <zeebe:input source="GET" target="method" />
+          <zeebe:input source="=&quot;{{secrets.CRM_URL}}&quot; + &quot;/customers/&quot; + customerId" target="url" />
+          <zeebe:input source="20" target="connectionTimeoutInSeconds" />
+          <zeebe:input source="20" target="readTimeoutInSeconds" />
+        </zeebe:ioMapping>
+        <zeebe:taskHeaders>
+          <zeebe:header key="resultExpression" value="={customerName: response.body.name, customerTier: response.body.tier}" />
+          <zeebe:header key="errorExpression" value="=if error.code = &quot;404&quot; then bpmnError(&quot;CUSTOMER_UNKNOWN&quot;, &quot;Customer not found in CRM&quot;) else null" />
+          <zeebe:header key="retryBackoff" value="PT5S" />
+        </zeebe:taskHeaders>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow-1</bpmn:incoming>
+      <bpmn:outgoing>flow-2</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="create-ticket" name="Create helpdesk ticket">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="io.camunda:http-json:1" retries="3" />
+        <zeebe:ioMapping>
+          <zeebe:input source="noAuth" target="authentication.type" />
+          <zeebe:input source="POST" target="method" />
+          <zeebe:input source="=&quot;{{secrets.HELPDESK_URL}}&quot; + &quot;/tickets&quot;" target="url" />
+          <zeebe:input source="={&quot;Content-Type&quot;: &quot;application/json&quot;}" target="headers" />
+          <zeebe:input source="={customer: customerName, subject: subject, priority: if customerTier = &quot;gold&quot; then &quot;high&quot; else &quot;normal&quot;}" target="body" />
+          <zeebe:input source="20" target="connectionTimeoutInSeconds" />
+          <zeebe:input source="20" target="readTimeoutInSeconds" />
+        </zeebe:ioMapping>
+        <zeebe:taskHeaders>
+          <zeebe:header key="resultExpression" value="={ticketId: response.body.id}" />
+        </zeebe:taskHeaders>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow-2</bpmn:incoming>
+      <bpmn:outgoing>flow-3</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="ticket-created" name="Ticket created">
+      <bpmn:incoming>flow-3</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:boundaryEvent id="customer-unknown" name="Customer unknown" attachedToRef="look-up-customer">
+      <bpmn:outgoing>flow-4</bpmn:outgoing>
+      <bpmn:errorEventDefinition id="error-definition-customer-unknown" errorRef="error-customer-unknown" />
+    </bpmn:boundaryEvent>
+
+    <bpmn:endEvent id="ticket-ignored" name="Ticket ignored">
+      <bpmn:incoming>flow-4</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="flow-1" sourceRef="ticket-received" targetRef="look-up-customer" />
+    <bpmn:sequenceFlow id="flow-2" sourceRef="look-up-customer" targetRef="create-ticket" />
+    <bpmn:sequenceFlow id="flow-3" sourceRef="create-ticket" targetRef="ticket-created" />
+    <bpmn:sequenceFlow id="flow-4" sourceRef="customer-unknown" targetRef="ticket-ignored" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="diagram">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="support-ticket">
+      <bpmndi:BPMNShape id="ticket-received_di" bpmnElement="ticket-received"><dc:Bounds x="152" y="82" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="126" y="125" width="89" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="look-up-customer_di" bpmnElement="look-up-customer"><dc:Bounds x="240" y="60" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="create-ticket_di" bpmnElement="create-ticket"><dc:Bounds x="400" y="60" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ticket-created_di" bpmnElement="ticket-created"><dc:Bounds x="562" y="82" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="545" y="125" width="70" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="customer-unknown_di" bpmnElement="customer-unknown"><dc:Bounds x="272" y="122" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="312" y="160" width="90" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ticket-ignored_di" bpmnElement="ticket-ignored"><dc:Bounds x="272" y="222" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="255" y="265" width="70" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow-1_di" bpmnElement="flow-1"><di:waypoint x="188" y="100" /><di:waypoint x="240" y="100" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-2_di" bpmnElement="flow-2"><di:waypoint x="340" y="100" /><di:waypoint x="400" y="100" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-3_di" bpmnElement="flow-3"><di:waypoint x="500" y="100" /><di:waypoint x="562" y="100" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-4_di" bpmnElement="flow-4"><di:waypoint x="290" y="158" /><di:waypoint x="290" y="222" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

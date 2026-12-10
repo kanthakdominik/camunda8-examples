@@ -1,0 +1,11 @@
+camunda:
+  process-test:
+    connectors-enabled: true
+    # Inside the connectors container the test machine is host.testcontainers.internal.
+    connectors-secrets:
+      CRM_URL: http://host.testcontainers.internal:9999/crm
+      HELPDESK_URL: http://host.testcontainers.internal:9999/helpdesk
+
+spring:
+  application:
+    name: support-ticket-connectors
