@@ -36,9 +36,9 @@ provider and an API key. It follows the rules a prompt would give a model: find 
 the policy, ask a person above 200, then refund or stop. Replacing it with a call to a model means
 implementing one method, `Step next(Map<String, Object> facts)`.
 
-The engine side does not change. Camunda's AI Agent connector, used as the job worker of an ad-hoc
-sub-process (the AI Agent Sub-process element template), runs the same loop with a model and lets
-you configure the provider, the system prompt and memory in the Modeler. This example shows what
+The engine side does not change. Camunda's AI Agent Sub-process template runs the same loop on an
+ad-hoc sub-process with a language model as the agent, and lets you configure the provider, the
+system prompt and the memory in the Modeler. This example shows what
 happens underneath, and why the process stays in control: the agent can only choose among the
 elements in the sub-process, a person approves large refunds, and every step is in the history.
 
