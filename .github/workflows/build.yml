@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        example: [order-fulfilment, travel-booking-saga, loan-approval]
+        example: [order-fulfilment, travel-booking-saga, loan-approval, invoice-batch]
     defaults:
       run:
         working-directory: ${{ matrix.example }}

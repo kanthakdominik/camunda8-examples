@@ -13,6 +13,7 @@ All examples target **Camunda 8.10** with the Camunda Spring Boot starter on **S
 | [order-fulfilment](order-fulfilment/) | Job workers with `@JobWorker`, an idempotent payment worker, a BPMN error for a business outcome, a DMN decision called from a business rule task, message correlation, a timer boundary event with a user task, and tests with Camunda Process Test for every path |
 | [travel-booking-saga](travel-booking-saga/) | A saga with BPMN compensation: compensation boundary events and handlers, two business errors that start the undo, compensation throw events with `activityRef` to undo in a fixed order, idempotent bookings and cancellations |
 | [loan-approval](loan-approval/) | Camunda user tasks: candidate groups, a priority from a FEEL expression, a completing task listener that denies an incomplete decision, a non-interrupting reminder timer, and tests that act as the person through the API |
+| [invoice-batch](invoice-batch/) | A parallel multi-instance service task with local input elements and an output collection, job failures with retries and a growing backoff, and an incident on one instance that the test resolves through the API |
 
 ## Running the tests
 

@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  xmlns:zeebe="http://camunda.org/schema/zeebe/1.0"
+                  xmlns:modeler="http://camunda.org/schema/modeler/1.0"
+                  id="invoice-batch-definitions"
+                  targetNamespace="http://kanthak.dev/examples"
+                  exporter="Camunda Modeler" exporterVersion="5.40.0"
+                  modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.10.0">
+  <bpmn:process id="invoice-batch" name="Invoice batch" isExecutable="true">
+    <bpmn:startEvent id="batch-received" name="Batch received">
+      <bpmn:outgoing>flow-1</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <!-- One job per invoice, all at once. Each instance gets its own local variable "invoice", and
+         the output collection gathers the result of every instance in the order of the input. -->
+    <bpmn:serviceTask id="check-invoice" name="Check invoice">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="check-invoice" retries="3" />
+        <zeebe:ioMapping>
+          <zeebe:output source="=checkedInvoice" target="checkedInvoice" />
+        </zeebe:ioMapping>
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow-1</bpmn:incoming>
+      <bpmn:outgoing>flow-2</bpmn:outgoing>
+      <bpmn:multiInstanceLoopCharacteristics>
+        <bpmn:extensionElements>
+          <zeebe:loopCharacteristics inputCollection="=invoices" inputElement="invoice"
+                                     outputCollection="checkedInvoices" outputElement="=checkedInvoice" />
+        </bpmn:extensionElements>
+      </bpmn:multiInstanceLoopCharacteristics>
+    </bpmn:serviceTask>
+
+    <bpmn:serviceTask id="book-batch" name="Book batch">
+      <bpmn:extensionElements>
+        <zeebe:taskDefinition type="book-batch" retries="3" />
+      </bpmn:extensionElements>
+      <bpmn:incoming>flow-2</bpmn:incoming>
+      <bpmn:outgoing>flow-3</bpmn:outgoing>
+    </bpmn:serviceTask>
+
+    <bpmn:endEvent id="batch-booked" name="Batch booked">
+      <bpmn:incoming>flow-3</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:sequenceFlow id="flow-1" sourceRef="batch-received" targetRef="check-invoice" />
+    <bpmn:sequenceFlow id="flow-2" sourceRef="check-invoice" targetRef="book-batch" />
+    <bpmn:sequenceFlow id="flow-3" sourceRef="book-batch" targetRef="batch-booked" />
+  </bpmn:process>
+
+  <bpmndi:BPMNDiagram id="diagram">
+    <bpmndi:BPMNPlane id="plane" bpmnElement="invoice-batch">
+      <bpmndi:BPMNShape id="batch-received_di" bpmnElement="batch-received"><dc:Bounds x="152" y="82" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="133" y="125" width="75" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="check-invoice_di" bpmnElement="check-invoice"><dc:Bounds x="240" y="60" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="book-batch_di" bpmnElement="book-batch"><dc:Bounds x="400" y="60" width="100" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="batch-booked_di" bpmnElement="batch-booked"><dc:Bounds x="562" y="82" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="546" y="125" width="68" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="flow-1_di" bpmnElement="flow-1"><di:waypoint x="188" y="100" /><di:waypoint x="240" y="100" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-2_di" bpmnElement="flow-2"><di:waypoint x="340" y="100" /><di:waypoint x="400" y="100" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="flow-3_di" bpmnElement="flow-3"><di:waypoint x="500" y="100" /><di:waypoint x="562" y="100" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
